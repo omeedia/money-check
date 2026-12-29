@@ -7,7 +7,7 @@
  *   Personal Email | Summary as JSON. Each person is sent their own row and never anyone else's.
  *   Decisions ID | For | Version | Status | Decision as JSON. For: the emails that may see it, separated by commas.
  *            Shown while Status is open. Raise Version when the wording changes, so old answers stop counting.
- *   Answers  ID | Email | Version | Choice | When. Written by this service, one row per person and decision.
+ *   Answers  ID | Email | Version | Choice | When | Amount. Written by this service, one row per person and decision.
  *   Access   Email | Name | Send codes to, one row per person allowed in. Delete a row to lock that
  *            person out. Fill in "Send codes to" only if codes should go to a different mailbox.
  *   Devices  Key | Email | Added | Last used | Expires. Delete a row to sign that device out.
@@ -129,11 +129,14 @@ function answer_(req) {
     if (!ask) return { ok: false, error: 'changed', ask: asks_(device.email) };
     const keys = ask.body.options.map(function (o) { return o.key; }).concat(TALK);
     if (keys.indexOf(req.choice) < 0) return { ok: false, error: 'bad_request' };
-    const rows = rows_('Answers', 5), sheet = tab_('Answers');
-    const values = [ask.id, device.email, ask.version, req.choice, new Date()];
+    // An option marked "number" needs the person's own amount with it.
+    const own = ask.body.options.some(function (o) { return o.key === req.choice && o.number; });
+    if (own && !(typeof req.amount === 'number' && req.amount >= 0 && req.amount <= 100000)) return { ok: false, error: 'bad_request' };
+    const rows = rows_('Answers', 6), sheet = tab_('Answers');
+    const values = [ask.id, device.email, ask.version, req.choice, new Date(), own ? Math.round(req.amount * 100) / 100 : ''];
     let at = -1;
     rows.forEach(function (r, i) { if (String(r[0]) === ask.id && clean_(r[1]) === device.email) at = i; });
-    if (at < 0) sheet.appendRow(values); else sheet.getRange(at + 2, 1, 1, 5).setValues([values]);
+    if (at < 0) sheet.appendRow(values); else sheet.getRange(at + 2, 1, 1, 6).setValues([values]);
     SpreadsheetApp.flush();
     return { ok: true, ask: asks_(device.email) };
   });
@@ -159,18 +162,21 @@ function decisions_(email) {
  * open (this person hasn't answered), waiting (someone else hasn't), agreed, or talk.
  */
 function asks_(email) {
-  const answers = rows_('Answers', 5);
+  const answers = rows_('Answers', 6);
   return decisions_(email).map(function (d) {
-    const choice = {};
+    const choice = {}, amount = {};
     answers.forEach(function (r) {
-      if (String(r[0]) === d.id && Number(r[2]) === d.version) choice[clean_(r[1])] = String(r[3]);
+      if (String(r[0]) === d.id && Number(r[2]) === d.version) { choice[clean_(r[1])] = String(r[3]); amount[clean_(r[1])] = r[5]; }
     });
     const mine = choice[email] || null, all = d.people.map(function (p) { return choice[p]; });
-    const state = !mine ? 'open' : all.some(function (c) { return !c; }) ? 'waiting'
-      : all.every(function (c) { return c === mine && c !== TALK; }) ? 'agreed' : 'talk';
     const b = d.body;
+    // A person's own number, like "Let's talk", still needs a conversation.
+    const openEnded = mine === TALK || b.options.some(function (o) { return o.key === mine && o.number; });
+    const state = !mine ? 'open' : all.some(function (c) { return !c; }) ? 'waiting'
+      : all.every(function (c) { return c === mine && !openEnded; }) ? 'agreed' : 'talk';
     return { id: d.id, version: d.version, q: b.q, why: b.why || '', by: b.by || '', rec: b.rec || '', both: d.people.length > 1,
-      options: b.options.map(function (o) { return { key: o.key, label: o.label, detail: o.detail || '' }; }), mine: mine, state: state };
+      options: b.options.map(function (o) { return { key: o.key, label: o.label, detail: o.detail || '', number: !!o.number }; }), mine: mine,
+      amount: mine && typeof amount[email] === 'number' ? amount[email] : null, state: state };
   });
 }
 

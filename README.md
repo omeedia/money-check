@@ -23,7 +23,7 @@ The app can ask open questions, one at a time, each with a few choices and "Let'
 - **Sign out a lost phone:** delete its row in the `Devices` tab. **Remove a person:** delete their row in `Access`. Both take effect the next time that phone connects. Until then it can still show the last summary it saved.
 
 ## Setup
-1. Make a Google Sheet with tabs `Data`, `Personal` (Email, Summary), `Decisions` (ID, For, Version, Status, Decision), `Answers` (ID, Email, Version, Choice, When), `Access` (Email, Name, Send codes to) and `Devices` (Key, Email, Added, Last used, Expires).
+1. Make a Google Sheet with tabs `Data`, `Personal` (Email, Summary), `Decisions` (ID, For, Version, Status, Decision), `Answers` (ID, Email, Version, Choice, When, Amount), `Access` (Email, Name, Send codes to) and `Devices` (Key, Email, Added, Last used, Expires).
 2. In the Sheet: **Extensions > Apps Script**. Paste `script/Code.gs`. In **Project Settings**, turn on "Show appsscript.json", then paste `script/appsscript.json`.
 3. **Deploy > New deployment > Web app**. Execute as: *Me*. Who has access: *Anyone* (the code sign-in is what protects the data). Approve the two permissions.
 4. Put the web app address in `config.js`.

@@ -68,3 +68,7 @@ button{font:inherit;cursor:pointer}
 .opt em{display:inline-block;margin-left:8px;font-style:normal;font-size:15px;font-weight:600;color:light-dark(#1d6a41,#8fd6a9)}
 .opt small{display:block;font-size:15px;color:var(--soft)}
 #donelist span{flex-basis:100%;font-weight:600}
+.own{margin:-6px 0 0 36px;padding:0 0 14px;max-width:260px}
+.own label{font-size:15px}
+.own input{border-color:var(--soft)}
+.own input:focus-visible{outline-color:var(--note)}
