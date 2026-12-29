@@ -1,0 +1,87 @@
+'use strict';
+{
+const $=i=>document.getElementById(i),set=(i,t)=>{$(i).textContent=t||''};
+const usd=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e};
+const day=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>{const n=new Date;return new Date(n.getFullYear(),n.getMonth(),n.getDate())};
+const short=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const daysLeft=end=>Math.round((day(end)-today())/864e5)+1;
+const art=share=>{const top=Math.round(14+(1-share)*92);return `<svg viewBox="0 0 200 250" aria-hidden="true">${share>0?`<g><rect x="24" y="${top}" width="152" height="${236-top}" rx="5" fill="#2f8f5b"/><rect x="31" y="${top+7}" width="138" height="${226-top}" rx="3" fill="none" stroke="#a9dcbf" stroke-width="2"/><circle cx="100" cy="${top+46}" r="22" fill="#a9dcbf"/><text x="100" y="${top+56}" text-anchor="middle" font-size="29" font-weight="800" fill="#1d6a41" font-family="Figtree,sans-serif">$</text></g>`:''}<path d="M10 112Q10 106 16 106L86 124Q100 128 114 124L184 106Q190 106 190 112V238Q190 248 180 248H20Q10 248 10 238Z" fill="#fff6dc"/><path d="M12 107L86 126Q100 130 114 126L188 107" fill="none" stroke="#d9b56c" stroke-width="3" stroke-linecap="round"/></svg>`};
+const theme=()=>{document.querySelector('meta[name=theme-color]').content=getComputedStyle(document.body).getPropertyValue('--band').trim()};
+const show=d=>{
+  document.body.dataset.level=d.level;theme();
+  const at=new Date(d.asOf),hrs=(Date.now()-at)/36e5;
+  set('asof','As of '+at.toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}));
+  $('old').hidden=hrs<30;set('old','These numbers are from '+short(at)+'. Check before you rely on them.');
+  set('head',d.head);set('line',d.line);
+  const n=daysLeft(d.period.end),open=n>0;
+  $('envs').replaceChildren(...d.main.map(c=>{const box=el('div'),f=el('figure','env'),cap=el('figcaption');
+    f.innerHTML=art(Math.max(0,Math.min(1,c.left/c.cap))||0);
+    cap.append(el('span','',c.name),el('strong','',usd(Math.abs(c.left))),el('span','',c.left<0?'over the $'+c.cap+' limit':'left of $'+c.cap));f.append(cap);
+    box.append(f,el('p','week',!open?'Ended '+short(day(d.period.end)):c.left<=0?'Nothing left until '+short(new Date(day(d.period.end).getTime()+36e5*30)):n<7?'Lasts '+n+(n>1?' days':' day'):'Keep to $'+Math.floor(c.left/n*7)+' a week'));return box}));
+  const t=d.todo;set('dolabel',t.by?'One thing today, needed by '+short(day(t.by)):'One thing today');
+  set('do',(t.who?t.who+': ':'')+t.what);set('why',t.why);
+  $('tel').hidden=!t.phone;if(t.phone){$('tel').href='tel:'+t.phone.replace(/[^\d+]/g,'');set('tel','Call '+t.phone)}
+  const m=d.mine;$('mine').hidden=!m;set('mhead',m&&m.head);set('mtip',m&&m.tip);set('mnote',m&&m.note);
+  $('mlist').replaceChildren(...(m&&m.list||[]).map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.now));if(c.note)li.append(el('small','',c.note));return li}));
+  set('win',d.win);
+  set('limitsum','Other limits to '+short(day(d.period.end)));
+  $('limits').replaceChildren(...d.other.map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.cap===0?(c.left<0?usd(-c.left)+' over':'None planned'):c.left<0?usd(-c.left)+' over':usd(c.left)+' left'));if(c.note)li.append(el('small','',c.note));return li}));
+  $('five').replaceChildren(...d.five.map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.now),el('small','',c.note),el('small','','Target: '+c.target));return li}));
+  $('foot').replaceChildren(...d.foot.map(s=>el('p','',s)));
+  $('rest').hidden=false};
+
+// What this phone keeps: its key, the last numbers (for offline) and a code request in progress.
+const KEY='money-check',mem={get(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return{}}},put(v){try{localStorage.setItem(KEY,JSON.stringify(v))}catch{}}};
+const service=window.MONEY_CHECK.service;
+// Plain text on purpose: Apps Script can't answer the preflight check that a JSON type would trigger.
+const call=async body=>{const c=new AbortController,t=setTimeout(()=>c.abort(),25000);
+  try{const r=await fetch(service,{method:'POST',body:JSON.stringify(body),headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}};
+const NET='Couldn’t connect. Check your connection and try again.';
+const standalone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+const signin=(msg='')=>{
+  const p=mem.get().pending,code=!!p&&Date.now()-p.at<6e5;
+  document.body.dataset.level='tight';theme();
+  $('app').hidden=true;$('signin').hidden=false;$('femail').hidden=code;$('fcode').hidden=!code;
+  set('shead',code?'Check your email':'Sign in');
+  set('sline',!service?'Setup isn’t finished yet.':code?'If '+p.email+' is on the list, a code is on its way. It works for 10 minutes.':'We’ll email you a code. There’s no password.');
+  set('smsg',msg);$('install').hidden=standalone;
+  if(code)$('code').focus()};
+const busy=(f,on)=>{for(const b of f.querySelectorAll('button'))b.disabled=on};
+$('femail').onsubmit=async e=>{e.preventDefault();const f=e.target,email=$('email').value.trim();
+  if(!/^\S+@\S+\.\S+$/.test(email))return set('smsg','Enter your full email address.');
+  busy(f,true);set('smsg','Sending…');
+  try{const r=await call({action:'start',email});if(!r.ok)throw 0;mem.put({pending:{email,challenge:r.challenge,at:Date.now()}});$('code').value='';signin()}
+  catch{set('smsg',NET)}finally{busy(f,false)}};
+$('fcode').onsubmit=async e=>{e.preventDefault();const f=e.target,p=mem.get().pending,code=$('code').value.replace(/\D/g,'');
+  if(!p)return signin();
+  if(code.length!==6)return set('smsg','Enter all 6 digits.');
+  busy(f,true);set('smsg','Checking…');
+  try{const r=await call({action:'verify',challenge:p.challenge,code});
+    if(r.ok){mem.put({token:r.token,name:r.name});$('code').value='';await open()}
+    else if(r.error==='code'){$('code').select();set('smsg','That code didn’t work. Check it, or get a new one.')}
+    else throw 0}
+  catch{set('smsg',NET)}finally{busy(f,false)}};
+$('again').onclick=()=>{mem.put({});signin()};
+$('out').onclick=async()=>{const {token}=mem.get();$('out').disabled=true;
+  try{const r=await call({action:'signout',token});if(!r.ok)throw 0;mem.put({});location.reload()}
+  catch{set('who','Couldn’t sign out. Check your connection and try again.')}finally{$('out').disabled=false}};
+const note=t=>{if($('old').hidden){$('old').hidden=false;set('old',t)}};
+let checked=0,running=false;
+const open=async()=>{
+  const m=mem.get();if(!m.token)return signin();
+  if(running)return;running=true;
+  $('signin').hidden=true;$('app').hidden=false;set('who',m.name?'Signed in as '+m.name+'.':'');
+  if(m.data)show(m.data);else set('head','Loading today’s numbers');
+  try{const r=await call({action:'data',token:m.token});
+    if(r.ok){checked=Date.now();mem.put({token:m.token,name:r.name,data:r.data});show(r.data);set('who','Signed in as '+r.name+'.')}
+    else if(r.error==='signed_out'){mem.put({});for(const i of['envs','limits','five','foot','mlist'])$(i).replaceChildren();for(const i of['head','line','do','why','win','asof','who','mhead','mtip','mnote'])set(i,'');$('rest').hidden=true;signin('This phone was signed out. Sign in again to see the numbers.')}
+    else if(r.error==='empty')m.data?note('Couldn’t update just now. These are the last numbers.'):set('head','No numbers yet');
+    else throw 0}
+  catch{if(m.data)note('Couldn’t update just now. These are the last numbers.');else{set('head','Can’t load the numbers');set('line',NET)}}
+  finally{running=false}};
+addEventListener('visibilitychange',()=>{if(document.hidden||$('app').hidden)return;const m=mem.get();if(Date.now()-checked>3e5)open();else if(m.data)show(m.data)});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+service?open():signin();
+}

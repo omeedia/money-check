@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<title>Money check</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#ffcb3d"><meta name="apple-mobile-web-app-title" content="Money check">
+<link rel="stylesheet" href="app.css">
+</head><body>
+<div class="band signin" id="signin" hidden><div class="in">
+<p class="top"><b>Money check</b></p>
+<h1 id="shead">Sign in</h1>
+<p class="line" id="sline"></p>
+<form id="femail" novalidate><label for="email">Your email</label><input id="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required><button class="go">Email me a code</button></form>
+<form id="fcode" novalidate hidden><label for="code">6-digit code</label><input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required><button class="go">Sign in</button><button class="plain" type="button" id="again">Use a different email or get a new code</button></form>
+<p class="msg" id="smsg" role="alert"></p>
+<p class="hint" id="install" hidden>On an iPhone, add this to your Home Screen first: tap Share, then Add to Home Screen. Open it from there to sign in, because the app keeps its own sign-in.</p>
+</div></div>
+<div id="app" hidden>
+<div class="band"><div class="in">
+<p class="top"><b>Money check</b><span id="asof"></span></p>
+<p class="old" id="old" role="status" hidden></p>
+<h1 id="head"></h1>
+<p class="line" id="line"></p>
+<div class="envs" id="envs"></div>
+</div></div>
+<main class="in">
+<div id="rest" hidden>
+<section class="today"><h2 id="dolabel">One thing today</h2><p class="do" id="do"></p><p class="why" id="why"></p><a class="tel" id="tel" hidden></a></section>
+<section class="win mine" id="mine" hidden><h2>Just for you</h2><p id="mhead"></p><p class="why" id="mtip"></p><ul id="mlist"></ul><p class="why small" id="mnote"></p></section>
+<section class="win"><h2>Good news</h2><p id="win"></p></section>
+<details><summary id="limitsum">Other limits</summary><ul id="limits"></ul></details>
+<details><summary>The five numbers</summary><ul id="five"></ul></details>
+</div>
+<div class="foot"><div id="foot"></div><p id="who"></p><button class="plain" id="out">Sign out of this phone</button></div>
+</main></div>
+<noscript>Money check needs JavaScript.</noscript>
+<script src="config.js"></script><script src="app.js"></script>
+</body></html>
