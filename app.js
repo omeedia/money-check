@@ -9,6 +9,22 @@ const short=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
 const daysLeft=end=>Math.round((day(end)-today())/864e5)+1;
 const art=share=>{const top=Math.round(14+(1-share)*92);return `<svg viewBox="0 0 200 250" aria-hidden="true">${share>0?`<g><rect x="24" y="${top}" width="152" height="${236-top}" rx="5" fill="#2f8f5b"/><rect x="31" y="${top+7}" width="138" height="${226-top}" rx="3" fill="none" stroke="#a9dcbf" stroke-width="2"/><circle cx="100" cy="${top+46}" r="22" fill="#a9dcbf"/><text x="100" y="${top+56}" text-anchor="middle" font-size="29" font-weight="800" fill="#1d6a41" font-family="Figtree,sans-serif">$</text></g>`:''}<path d="M10 112Q10 106 16 106L86 124Q100 128 114 124L184 106Q190 106 190 112V238Q190 248 180 248H20Q10 248 10 238Z" fill="#fff6dc"/><path d="M12 107L86 126Q100 130 114 126L188 107" fill="none" stroke="#d9b56c" stroke-width="3" stroke-linecap="round"/></svg>`};
 const theme=()=>{document.querySelector('meta[name=theme-color]').content=getComputedStyle(document.body).getPropertyValue('--band').trim()};
+// Decisions: one at a time. Redrawn only when something changed, so a half-made choice isn't lost.
+let drawn='',editing=null,picked=null;
+const TALK={key:'talk',label:'Let’s talk about it',detail:'Goes on the list for your next money review.'};
+const asks=(list=[],force)=>{
+  const sig=JSON.stringify(list)+editing;if(sig===drawn&&!force)return;drawn=sig;
+  if(!list.some(a=>a.id===editing))editing=null;
+  const open=list.filter(a=>a.state==='open'),a=list.find(a=>a.id===editing)||open[0],done=list.filter(x=>x.state!=='open'&&x!==a);
+  $('ask').hidden=!a;$('done').hidden=!done.length;set('askmsg','');
+  if(a){picked=a;set('asklabel',(a.both?'For you both to decide':'For you to decide')+(a.by?', by '+short(day(a.by)):'')+(open.length>1&&!editing?' (1 of '+open.length+')':''));
+    set('askq',a.q);set('askwhy',a.why);
+    $('askopts').replaceChildren(...[...a.options,TALK].map(o=>{const l=el('label','opt'),i=el('input'),s=el('span');i.type='radio';i.name='choice';i.value=o.key;i.checked=a.mine===o.key;
+      s.append(el('b','',o.label));if(o.key===a.rec)s.append(el('em','','Recommended'));if(o.detail)s.append(el('small','',o.detail));l.append(i,s);return l}))}
+  else{picked=null;$('askopts').replaceChildren();set('askq');set('askwhy');set('asklabel')}
+  $('donelist').replaceChildren(...done.map(x=>{const li=el('li'),o=[...x.options,TALK].find(o=>o.key===x.mine),b=el('button','plain','Change');b.type='button';
+    b.setAttribute('aria-label','Change your answer: '+x.q);b.onclick=()=>{editing=x.id;asks(list);$('ask').scrollIntoView({block:'start'})};
+    li.append(el('span','',x.q),el('small','','You chose: '+(o?o.label:'')),el('small','',x.state==='waiting'?'Waiting for the other answer.':x.state==='talk'?'On the list for your next money review.':x.both?'You both chose this.':'Saved.'),b);return li}))};
 const show=d=>{
   document.body.dataset.level=d.level;theme();
   const at=new Date(d.asOf),hrs=(Date.now()-at)/36e5;
@@ -25,6 +41,7 @@ const show=d=>{
   $('tel').hidden=!t.phone;if(t.phone){$('tel').href='tel:'+t.phone.replace(/[^\d+]/g,'');set('tel','Call '+t.phone)}
   const m=d.mine;$('mine').hidden=!m;set('mhead',m&&m.head);set('mtip',m&&m.tip);set('mnote',m&&m.note);
   $('mlist').replaceChildren(...(m&&m.list||[]).map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.now));if(c.note)li.append(el('small','',c.note));return li}));
+  asks(d.ask);
   set('win',d.win);
   set('limitsum','Other limits to '+short(day(d.period.end)));
   $('limits').replaceChildren(...d.other.map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.cap===0?(c.left<0?usd(-c.left)+' over':'None planned'):c.left<0?usd(-c.left)+' over':usd(c.left)+' left'));if(c.note)li.append(el('small','',c.note));return li}));
@@ -63,6 +80,16 @@ $('fcode').onsubmit=async e=>{e.preventDefault();const f=e.target,p=mem.get().pe
     else if(r.error==='code'){$('code').select();set('smsg','That code didn’t work. Check it, or get a new one.')}
     else throw 0}
   catch{set('smsg',NET)}finally{busy(f,false)}};
+const forget=()=>{mem.put({});asks([]);for(const i of['envs','limits','five','foot','mlist'])$(i).replaceChildren();for(const i of['head','line','do','why','win','asof','who','mhead','mtip','mnote'])set(i,'');$('rest').hidden=true;signin('This phone was signed out. Sign in again to see the numbers.')};
+$('askform').onsubmit=async e=>{e.preventDefault();const f=e.target,a=picked,c=f.querySelector('input:checked');
+  if(!a||!c)return set('askmsg','Pick one first.');
+  busy(f,true);set('askmsg','Saving…');
+  try{const m=mem.get(),r=await call({action:'answer',token:m.token,id:a.id,version:a.version,choice:c.value});
+    if(r.ask){const now=mem.get();if(now.data){now.data.ask=r.ask;mem.put(now)}editing=null;asks(r.ask,true);
+      $('askmsg').textContent=r.ok?'':'This one changed since you opened it. Here’s the latest.';if(r.ok){$('done').hidden||($('done').open=true)}}
+    else if(r.error==='signed_out')forget();
+    else throw 0}
+  catch{set('askmsg','Not saved. '+NET)}finally{busy(f,false)}};
 $('again').onclick=()=>{mem.put({});signin()};
 $('out').onclick=async()=>{const {token}=mem.get();$('out').disabled=true;
   try{const r=await call({action:'signout',token});if(!r.ok)throw 0;mem.put({});location.reload()}
@@ -76,7 +103,7 @@ const open=async()=>{
   if(m.data)show(m.data);else set('head','Loading today’s numbers');
   try{const r=await call({action:'data',token:m.token});
     if(r.ok){checked=Date.now();mem.put({token:m.token,name:r.name,data:r.data});show(r.data);set('who','Signed in as '+r.name+'.')}
-    else if(r.error==='signed_out'){mem.put({});for(const i of['envs','limits','five','foot','mlist'])$(i).replaceChildren();for(const i of['head','line','do','why','win','asof','who','mhead','mtip','mnote'])set(i,'');$('rest').hidden=true;signin('This phone was signed out. Sign in again to see the numbers.')}
+    else if(r.error==='signed_out')forget();
     else if(r.error==='empty')m.data?note('Couldn’t update just now. These are the last numbers.'):set('head','No numbers yet');
     else throw 0}
   catch{if(m.data)note('Couldn’t update just now. These are the last numbers.');else{set('head','Can’t load the numbers');set('line',NET)}}

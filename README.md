@@ -9,6 +9,13 @@ A one-screen daily money check for a household, added to the iPhone Home Screen 
 2. **Service** (`script/`): a Google Apps Script attached to that Sheet. It emails a 6-digit code to people listed in the `Access` tab, then hands the summary only to phones that signed in. Each person also gets their own row from the `Personal` tab, never anyone else's. Whoever owns the Sheet can read every row. Google limits it to that one Sheet and to sending email.
 3. **App** (repo root, served by GitHub Pages): the screen itself. It keeps the last summary on the phone so it opens offline, and clears it on sign-out.
 
+## Decisions
+The app can ask open questions, one at a time, each with a few choices and "Let's talk about it".
+- The `Decisions` tab says who may see each one (`For`). Nobody else's phone ever receives it.
+- When a question is for two people, neither phone shows what the other chose, only whether you agree, are waiting or should talk.
+- An answer is only recorded, in the `Answers` tab. The service never acts on it.
+- Decision text stays in the Sheet, never in this repository.
+
 ## Sign-in rules
 - A code works once, for 10 minutes, only on the phone that asked for it, with 5 tries.
 - 3 emails per person in 10 minutes, 8 a day.
@@ -16,7 +23,7 @@ A one-screen daily money check for a household, added to the iPhone Home Screen 
 - **Sign out a lost phone:** delete its row in the `Devices` tab. **Remove a person:** delete their row in `Access`. Both take effect the next time that phone connects. Until then it can still show the last summary it saved.
 
 ## Setup
-1. Make a Google Sheet with tabs `Data`, `Personal` (Email, Summary), `Access` (Email, Name, Send codes to) and `Devices` (Key, Email, Added, Last used, Expires).
+1. Make a Google Sheet with tabs `Data`, `Personal` (Email, Summary), `Decisions` (ID, For, Version, Status, Decision), `Answers` (ID, Email, Version, Choice, When), `Access` (Email, Name, Send codes to) and `Devices` (Key, Email, Added, Last used, Expires).
 2. In the Sheet: **Extensions > Apps Script**. Paste `script/Code.gs`. In **Project Settings**, turn on "Show appsscript.json", then paste `script/appsscript.json`.
 3. **Deploy > New deployment > Web app**. Execute as: *Me*. Who has access: *Anyone* (the code sign-in is what protects the data). Approve the two permissions.
 4. Put the web app address in `config.js`.

@@ -55,3 +55,16 @@ button{font:inherit;cursor:pointer}
 .mine .why{font-weight:400}
 .mine ul{padding:8px 0 4px}
 .mine .small{font-size:15px}
+.ask p.do{margin-bottom:6px;font-weight:800}
+.ask form{margin:0;max-width:none}
+.ask .why{font-weight:400}
+.ask .small{font-size:15px;margin-top:10px}
+.ask .go{background:var(--ink);color:var(--bg)}
+.ask .go:focus-visible,.opt input:focus-visible,.ask+details button:focus-visible{outline-color:var(--note)}
+.opt{display:flex;gap:12px;align-items:flex-start;margin:0;padding:14px 0;border-bottom:1px solid var(--rule);font-weight:400;cursor:pointer}
+#askopts{margin-top:8px}
+.opt input{flex:none;width:24px;min-height:24px;height:24px;margin:0;accent-color:var(--note)}
+.opt b{font-weight:700}
+.opt em{display:inline-block;margin-left:8px;font-style:normal;font-size:15px;font-weight:600;color:light-dark(#1d6a41,#8fd6a9)}
+.opt small{display:block;font-size:15px;color:var(--soft)}
+#donelist span{flex-basis:100%;font-weight:600}
