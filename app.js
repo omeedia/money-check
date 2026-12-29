@@ -18,14 +18,13 @@ const asks=(list=[],force)=>{
   const open=list.filter(a=>a.state==='open'),a=list.find(a=>a.id===editing)||open[0],done=list.filter(x=>x.state!=='open'&&x!==a);
   $('ask').hidden=!a;$('done').hidden=!done.length;set('askmsg','');
   if(a){picked=a;set('asklabel',(a.both?'For you both to decide':'For you to decide')+(a.by?', by '+short(day(a.by)):'')+(open.length>1&&!editing?' (1 of '+open.length+')':''));
-    set('askq',a.q);set('askwhy',a.why);
+    set('askq',a.q);set('askwhy',a.why);$('asknote').value=a.note||'';
     $('askopts').replaceChildren(...[...a.options,TALK].map(o=>{const l=el('label','opt'),i=el('input'),s=el('span');i.type='radio';i.name='choice';i.value=o.key;i.checked=a.mine===o.key;
-      s.append(el('b','',o.label));if(o.key===a.rec)s.append(el('em','','Recommended'));if(o.detail)s.append(el('small','',o.detail));l.append(i,s);if(!o.number)return l;
-      const w=el('div','own'),t=el('label','','Your number, in dollars'),n=el('input');n.id='own';n.inputMode='decimal';n.autocomplete='off';n.value=a.mine===o.key&&a.amount!=null?a.amount:'';t.htmlFor='own';n.oninput=()=>{i.checked=true};w.append(t,n);const both=el('div');both.append(l,w);return both}))}
-  else{picked=null;$('askopts').replaceChildren();set('askq');set('askwhy');set('asklabel')}
+      s.append(el('b','',o.label));if(o.key===a.rec)s.append(el('em','','Recommended'));if(o.detail)s.append(el('small','',o.detail));l.append(i,s);return l}))}
+  else{picked=null;$('asknote').value='';$('askopts').replaceChildren();set('askq');set('askwhy');set('asklabel')}
   $('donelist').replaceChildren(...done.map(x=>{const li=el('li'),o=[...x.options,TALK].find(o=>o.key===x.mine),b=el('button','plain','Change');b.type='button';
     b.setAttribute('aria-label','Change your answer: '+x.q);b.onclick=()=>{editing=x.id;asks(list);$('ask').scrollIntoView({block:'start'})};
-    li.append(el('span','',x.q),el('small','','You chose: '+(o?o.label:'')+(x.amount!=null?' ('+usd(x.amount)+')':'')),el('small','',x.state==='waiting'?'Waiting for the other answer.':x.state==='talk'?'On the list for your next money review.':x.both?'You both chose this.':'Saved.'),b);return li}))};
+    li.append(el('span','',x.q),el('small','','You chose: '+(o?o.label:'')),...(x.note?[el('small','said',x.note)]:[]),el('small','',x.state==='waiting'?'Waiting for the other answer.':x.state==='talk'?'On the list for your next money review.':x.both?'You both chose this.':'Saved.'),b);return li}))};
 const show=d=>{
   document.body.dataset.level=d.level;theme();
   const at=new Date(d.asOf),hrs=(Date.now()-at)/36e5;
@@ -42,7 +41,7 @@ const show=d=>{
   $('tel').hidden=!t.phone;if(t.phone){$('tel').href='tel:'+t.phone.replace(/[^\d+]/g,'');set('tel','Call '+t.phone)}
   const m=d.mine;$('mine').hidden=!m;set('mhead',m&&m.head);set('mtip',m&&m.tip);set('mnote',m&&m.note);
   $('mlist').replaceChildren(...(m&&m.list||[]).map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.now));if(c.note)li.append(el('small','',c.note));return li}));
-  asks(d.ask);
+  asks(d.ask);set('askhint',d.askHint||'Whoever runs the budget app can read this.');
   set('win',d.win);
   set('limitsum','Other limits to '+short(day(d.period.end)));
   $('limits').replaceChildren(...d.other.map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.cap===0?(c.left<0?usd(-c.left)+' over':'None planned'):c.left<0?usd(-c.left)+' over':usd(c.left)+' left'));if(c.note)li.append(el('small','',c.note));return li}));
@@ -83,11 +82,12 @@ $('fcode').onsubmit=async e=>{e.preventDefault();const f=e.target,p=mem.get().pe
   catch{set('smsg',NET)}finally{busy(f,false)}};
 const forget=()=>{mem.put({});asks([]);for(const i of['envs','limits','five','foot','mlist'])$(i).replaceChildren();for(const i of['head','line','do','why','win','asof','who','mhead','mtip','mnote'])set(i,'');$('rest').hidden=true;signin('This phone was signed out. Sign in again to see the numbers.')};
 $('askform').onsubmit=async e=>{e.preventDefault();const f=e.target,a=picked,c=f.querySelector('input:checked');
-  if(!a||!c)return set('askmsg','Pick one first.');
-  let amount;if(a.options.some(o=>o.key===c.value&&o.number)){const t=$('own').value.replace(/[$,\s]/g,'');amount=t?Number(t):NaN;if(!(amount>=0&&amount<=1e5))return set('askmsg','Type your number, like 1200.')}
+  const note=$('asknote').value.trim(),pick=c?c.value:note?'talk':'';   // words alone are an answer too
+  if(!a||!pick)return set('askmsg','Pick one, or write your answer.');
+  if(a.options.some(o=>o.key===pick&&o.open)&&!note)return set('askmsg','Add a few words in the box first.');
   busy(f,true);set('askmsg','Saving…');
-  try{const m=mem.get(),r=await call({action:'answer',token:m.token,id:a.id,version:a.version,choice:c.value,amount});
-    if(r.ask){const now=mem.get();if(now.data){now.data.ask=r.ask;mem.put(now)}editing=null;asks(r.ask,true);
+  try{const m=mem.get(),r=await call({action:'answer',token:m.token,id:a.id,version:a.version,choice:pick,note});
+    if(r.ask){const now=mem.get();if(now.data){now.data.ask=r.ask;mem.put(now)}editing=null;asks(r.ask,true);if(!r.ok&&picked)$('asknote').value=note;
       $('askmsg').textContent=r.ok?'':'This one changed since you opened it. Here’s the latest.';if(r.ok){$('done').hidden||($('done').open=true)}}
     else if(r.error==='signed_out')forget();
     else throw 0}

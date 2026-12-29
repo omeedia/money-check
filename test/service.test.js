@@ -8,7 +8,7 @@ test('sign in, read, sign out', () => {
   const s = fake(); s.tabs.Data[0][0] = '{"level":"ok"}';
   const r = signIn(s, ' ONE@example.com ');
   assert.equal(r.ok, true); assert.equal(r.name, 'One');
-  assert.deepEqual(s.call({ action: 'data', token: r.token }), { ok: true, name: 'One', data: { level: 'ok', mine: null, ask: [] } });
+  assert.deepEqual(s.call({ action: 'data', token: r.token }), { ok: true, name: 'One', data: { level: 'ok', mine: null, ask: [], askHint: '' } });
   assert.equal(s.call({ action: 'signout', token: r.token }).ok, true);
   assert.equal(s.call({ action: 'data', token: r.token }).error, 'signed_out');
 });
@@ -110,12 +110,17 @@ test('answers: one person is enough alone, bad ones are refused, new wording ask
   assert.equal(s.tabs.Answers.length, 1); assert.equal(say({}).ask[0].state, 'agreed');
   s.tabs.Decisions[1][2] = 2; assert.equal(list(s, token)[0].state, 'open'); assert.equal(say({}).error, 'changed');
 });
-test('own number: needed, checked, kept private, and goes to the review', () => {
-  const s = fake(); s.tabs.Data[0][0] = '{}'; ask(s, 'd1', both, 1, 'open', { options: [{ key: 'a', label: 'A' }, { key: 'own', label: 'Mine', number: true }] });
-  const a = signIn(s), b = signIn(s, 'two@example.com'), say = (t, choice, amount) => s.call({ action: 'answer', token: t, id: 'd1', version: 1, choice, amount });
-  for (const x of [undefined, null, '900', -1, 1e9]) assert.equal(say(a.token, 'own', x).ok, false);
-  assert.equal(say(a.token, 'own', 1234.567).ask[0].amount, 1234.57);
-  assert.ok(!JSON.stringify(list(s, b.token)).includes('1234'));
-  assert.equal(say(b.token, 'own', 900).ask[0].state, 'talk');
-  assert.equal(say(b.token, 'a', 55).ask[0].amount, null);
+test('written replies: kept as text, private, limited, and never a formula', () => {
+  const s = fake(); s.tabs.Data[0][0] = '{}'; s.tabs.Access[1][3] = 'Two can read this.';
+  ask(s, 'd1', both, 1, 'open', { options: [{ key: 'a', label: 'A' }, { key: 'own', label: 'Mine', open: true }] });
+  const a = signIn(s), b = signIn(s, 'two@example.com'), say = (t, choice, note) => s.call({ action: 'answer', token: t, id: 'd1', version: 1, choice, note });
+  for (const x of [undefined, null, 5, {}, '   ']) assert.equal(say(a.token, 'own', x).ok, false);
+  assert.equal(say(a.token, 'talk', '=IMPORTXML("x")').ask[0].note, '=IMPORTXML("x")');
+  assert.ok(!/^[=+\-@]/.test(s.tabs.Answers[1][5]));
+  assert.ok(!JSON.stringify(s.call({ action: 'data', token: b.token })).includes('IMPORTXML'));
+  assert.equal(say(a.token, 'a', 'x'.repeat(900)).ask[0].note.length, 600);
+  assert.equal(say(a.token, 'own', 'one\ntwo\u0000').ask[0].note, 'one\ntwo');
+  assert.equal(say(b.token, 'own', 'other').ask[0].state, 'talk');
+  assert.equal(say(b.token, 'a').ask[0].note, '');
+  assert.equal(s.call({ action: 'data', token: a.token }).data.askHint, 'Two can read this.');
 });

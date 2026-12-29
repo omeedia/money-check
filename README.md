@@ -13,6 +13,7 @@ A one-screen daily money check for a household, added to the iPhone Home Screen 
 The app can ask open questions, one at a time, each with a few choices and "Let's talk about it".
 - The `Decisions` tab says who may see each one (`For`). Nobody else's phone ever receives it.
 - When a question is for two people, neither phone shows what the other chose, only whether you agree, are waiting or should talk.
+- People can write a reply of up to 600 characters. It's stored as plain text, shown only on their own phone and in the Sheet, and `Box hint` says who can read it.
 - An answer is only recorded, in the `Answers` tab. The service never acts on it.
 - Decision text stays in the Sheet, never in this repository.
 
@@ -23,7 +24,7 @@ The app can ask open questions, one at a time, each with a few choices and "Let'
 - **Sign out a lost phone:** delete its row in the `Devices` tab. **Remove a person:** delete their row in `Access`. Both take effect the next time that phone connects. Until then it can still show the last summary it saved.
 
 ## Setup
-1. Make a Google Sheet with tabs `Data`, `Personal` (Email, Summary), `Decisions` (ID, For, Version, Status, Decision), `Answers` (ID, Email, Version, Choice, When, Amount), `Access` (Email, Name, Send codes to) and `Devices` (Key, Email, Added, Last used, Expires).
+1. Make a Google Sheet with tabs `Data`, `Personal` (Email, Summary), `Decisions` (ID, For, Version, Status, Decision), `Answers` (ID, Email, Version, Choice, When, Note), `Access` (Email, Name, Send codes to, Box hint) and `Devices` (Key, Email, Added, Last used, Expires).
 2. In the Sheet: **Extensions > Apps Script**. Paste `script/Code.gs`. In **Project Settings**, turn on "Show appsscript.json", then paste `script/appsscript.json`.
 3. **Deploy > New deployment > Web app**. Execute as: *Me*. Who has access: *Anyone* (the code sign-in is what protects the data). Approve the two permissions.
 4. Put the web app address in `config.js`.

@@ -68,7 +68,9 @@ button{font:inherit;cursor:pointer}
 .opt em{display:inline-block;margin-left:8px;font-style:normal;font-size:15px;font-weight:600;color:light-dark(#1d6a41,#8fd6a9)}
 .opt small{display:block;font-size:15px;color:var(--soft)}
 #donelist span{flex-basis:100%;font-weight:600}
-.own{margin:-6px 0 0 36px;padding:0 0 14px;max-width:260px}
-.own label{font-size:15px}
-.own input{border-color:var(--soft)}
-.own input:focus-visible{outline-color:var(--note)}
+.ask label[for]{margin:16px 0 6px}
+textarea{display:block;width:100%;padding:12px 14px;border:2px solid var(--soft);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
+textarea:focus-visible{outline:3px solid var(--note);outline-offset:2px}
+.ask p.small{margin-top:6px}
+.ask p.msg{margin-top:12px}
+.said{white-space:pre-line;overflow-wrap:anywhere}

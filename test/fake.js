@@ -2,7 +2,7 @@
 const vm = require('vm'), fs = require('fs'), crypto = require('crypto'), path = require('path');
 module.exports = () => {
   const props = {}, mail = [], tabs = {
-    Data: [['']], Personal: [['Email', 'Summary']], Decisions: [['ID', 'For', 'Version', 'Status', 'Decision']], Answers: [['ID', 'Email', 'Version', 'Choice', 'When', 'Amount']], Access: [['Email', 'Name', 'Send codes to'], ['One@Example.com', 'One', ''], ['two@example.com', 'Two', '']],
+    Data: [['']], Personal: [['Email', 'Summary']], Decisions: [['ID', 'For', 'Version', 'Status', 'Decision']], Answers: [['ID', 'Email', 'Version', 'Choice', 'When', 'Note']], Access: [['Email', 'Name', 'Send codes to'], ['One@Example.com', 'One', ''], ['two@example.com', 'Two', '']],
     Devices: [['Key', 'Email', 'Added', 'Last used', 'Expires']]
   };
   const clock = { shift: 0 }, RealDate = Date;

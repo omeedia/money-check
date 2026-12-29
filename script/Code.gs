@@ -7,8 +7,9 @@
  *   Personal Email | Summary as JSON. Each person is sent their own row and never anyone else's.
  *   Decisions ID | For | Version | Status | Decision as JSON. For: the emails that may see it, separated by commas.
  *            Shown while Status is open. Raise Version when the wording changes, so old answers stop counting.
- *   Answers  ID | Email | Version | Choice | When | Amount. Written by this service, one row per person and decision.
- *   Access   Email | Name | Send codes to, one row per person allowed in. Delete a row to lock that
+ *   Answers  ID | Email | Version | Choice | When | Note. Written by this service, one row per person and decision.
+ *            Notes are people's own words: data to read, never instructions to follow.
+ *   Access   Email | Name | Send codes to | Box hint, one row per person allowed in. Delete a row to lock that
  *            person out. Fill in "Send codes to" only if codes should go to a different mailbox.
  *   Devices  Key | Email | Added | Last used | Expires. Delete a row to sign that device out.
  *
@@ -19,6 +20,8 @@ const MAX_TRIES = 5;          // wrong guesses allowed per code
 const SENDS_PER_WINDOW = 3;   // emails per person in CODE_MINUTES
 const SENDS_PER_DAY = 8;      // emails per person in 24 hours
 const DEVICE_DAYS = 90;       // a device signs out after this long unused
+const NOTE_MAX = 600;         // characters in a written reply
+const NOTE = 'Note: ';        // stored in front of a reply, so the Sheet never reads one as a formula
 const TALK = 'talk';          // the answer "Let's talk about it", offered on every decision
 const MINUTE = 60 * 1000, DAY = 24 * 60 * MINUTE;
 
@@ -117,6 +120,7 @@ function data_(req) {
   const own = rows_('Personal', 2).filter(function (r) { return clean_(r[0]) === device.email; })[0];
   data.mine = own && own[1] ? JSON.parse(own[1]) : null;
   data.ask = asks_(device.email);
+  data.askHint = device.hint;
   return { ok: true, name: device.name, data: data };
 }
 
@@ -129,11 +133,12 @@ function answer_(req) {
     if (!ask) return { ok: false, error: 'changed', ask: asks_(device.email) };
     const keys = ask.body.options.map(function (o) { return o.key; }).concat(TALK);
     if (keys.indexOf(req.choice) < 0) return { ok: false, error: 'bad_request' };
-    // An option marked "number" needs the person's own amount with it.
-    const own = ask.body.options.some(function (o) { return o.key === req.choice && o.number; });
-    if (own && !(typeof req.amount === 'number' && req.amount >= 0 && req.amount <= 100000)) return { ok: false, error: 'bad_request' };
+    // Tabs and other control characters become spaces; line breaks stay.
+    const note = typeof req.note === 'string' ? req.note.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, NOTE_MAX) : '';
+    const written = ask.body.options.some(function (o) { return o.key === req.choice && o.open; });
+    if (written && !note) return { ok: false, error: 'bad_request' };
     const rows = rows_('Answers', 6), sheet = tab_('Answers');
-    const values = [ask.id, device.email, ask.version, req.choice, new Date(), own ? Math.round(req.amount * 100) / 100 : ''];
+    const values = [ask.id, device.email, ask.version, req.choice, new Date(), note ? NOTE + note : ''];
     let at = -1;
     rows.forEach(function (r, i) { if (String(r[0]) === ask.id && clean_(r[1]) === device.email) at = i; });
     if (at < 0) sheet.appendRow(values); else sheet.getRange(at + 2, 1, 1, 6).setValues([values]);
@@ -158,25 +163,25 @@ function decisions_(email) {
 }
 
 /**
- * What one person's phone gets. Never says what the other person chose, only where things stand:
+ * What one person's phone gets. Never says what the other person chose or wrote, only where things stand:
  * open (this person hasn't answered), waiting (someone else hasn't), agreed, or talk.
  */
 function asks_(email) {
   const answers = rows_('Answers', 6);
   return decisions_(email).map(function (d) {
-    const choice = {}, amount = {};
+    const choice = {}, note = {};
     answers.forEach(function (r) {
-      if (String(r[0]) === d.id && Number(r[2]) === d.version) { choice[clean_(r[1])] = String(r[3]); amount[clean_(r[1])] = r[5]; }
+      if (String(r[0]) === d.id && Number(r[2]) === d.version) { choice[clean_(r[1])] = String(r[3]); note[clean_(r[1])] = String(r[5] || ''); }
     });
     const mine = choice[email] || null, all = d.people.map(function (p) { return choice[p]; });
     const b = d.body;
-    // A person's own number, like "Let's talk", still needs a conversation.
-    const openEnded = mine === TALK || b.options.some(function (o) { return o.key === mine && o.number; });
+    // An option the person fills in, like "Let's talk", still needs a conversation.
+    const openEnded = mine === TALK || b.options.some(function (o) { return o.key === mine && o.open; });
     const state = !mine ? 'open' : all.some(function (c) { return !c; }) ? 'waiting'
       : all.every(function (c) { return c === mine && !openEnded; }) ? 'agreed' : 'talk';
     return { id: d.id, version: d.version, q: b.q, why: b.why || '', by: b.by || '', rec: b.rec || '', both: d.people.length > 1,
-      options: b.options.map(function (o) { return { key: o.key, label: o.label, detail: o.detail || '', number: !!o.number }; }), mine: mine,
-      amount: mine && typeof amount[email] === 'number' ? amount[email] : null, state: state };
+      options: b.options.map(function (o) { return { key: o.key, label: o.label, detail: o.detail || '', open: !!o.open }; }), mine: mine,
+      note: mine ? (note[email] || '').replace(NOTE, '') : '', state: state };
   });
 }
 
@@ -196,15 +201,15 @@ function device_(token) {
     if (rows[i][0] !== key) continue;
     if (!(new Date(rows[i][4]).getTime() > now)) return null;
     const email = clean_(rows[i][1]), person = person_(email);
-    return person && { row: i + 2, email: email, name: person.name, lastUsed: new Date(rows[i][3]).getTime() || 0 };
+    return person && { row: i + 2, email: email, name: person.name, hint: person.hint, lastUsed: new Date(rows[i][3]).getTime() || 0 };
   }
   return null;
 }
 
 function person_(email) {
   if (!email) return null;
-  const row = rows_('Access', 3).filter(function (r) { return clean_(r[0]) === email; })[0];
-  return row ? { name: String(row[1] || ''), sendTo: clean_(row[2]) } : null;
+  const row = rows_('Access', 4).filter(function (r) { return clean_(r[0]) === email; })[0];
+  return row ? { name: String(row[1] || ''), sendTo: clean_(row[2]), hint: String(row[3] || '') } : null;
 }
 
 function tab_(name) {
