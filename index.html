@@ -31,7 +31,13 @@
 <section class="win ask" id="ask" hidden><h2 id="asklabel"></h2><form id="askform"><p class="do" id="askq"></p><p class="why" id="askwhy"></p><div id="askopts" role="radiogroup" aria-labelledby="askq"></div><label for="asknote">In your own words (optional)</label><textarea id="asknote" rows="3" maxlength="600" aria-describedby="askhint"></textarea><p class="why small" id="askhint"></p><button class="go">Save my answer</button><p class="msg" id="askmsg" role="status"></p><p class="why small" id="askfoot">Your answer is saved to the budget app. It doesn’t move any money.</p></form></section>
 <details id="done" hidden><summary>Your answers</summary><ul id="donelist"></ul></details>
 <section class="win mine" id="mine" hidden><h2>Just for you</h2><p id="mhead"></p><p class="why" id="mtip"></p><ul id="mlist"></ul><p class="why small" id="mnote"></p></section>
-<section class="win ask" id="alerts" hidden><h2>Alerts</h2><p class="why" id="alertline"></p><button class="go" id="alerton">Turn on alerts</button><p class="msg" id="alertmsg" role="status"></p></section>
+<section class="win ask" id="alerts" hidden><h2>Alerts</h2><p class="do" id="alertline"></p><ul id="alerthow">
+<li><b>When</b><small>Between 8 and 9 AM, once a day at most. If nothing needs you, you get nothing.</small></li>
+<li><b>What for</b><small>A question is waiting for your answer, a bill or deadline needs action, or a spending limit has 20% or less left. You’re told about each one once.</small></li>
+<li><b>What it says</b><small>Only something like “You have a question waiting.” No amounts, names or details on your lock screen. Tap it to open the app.</small></li>
+<li><b>Who gets it</b><small>Shared limits alert you both. Alerts about your own spending are sent only to you, though whoever runs the budget app could look them up.</small></li>
+<li><b>Your choice</b><small>Your phone will ask you to allow notifications, then you’ll get a test alert. You can turn alerts off at the bottom of this screen.</small></li>
+</ul><button class="go" id="alerton">Turn on alerts</button><p class="msg" id="alertmsg" role="status"></p></section>
 <section class="win"><h2>Good news</h2><p id="win"></p></section>
 <details><summary id="limitsum">Other limits</summary><ul id="limits"></ul></details>
 <details><summary>The five numbers</summary><ul id="five"></ul></details>

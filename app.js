@@ -107,8 +107,8 @@ const subscription=async()=>(await navigator.serviceWorker.ready).pushManager.ge
 const alerts=async o=>{offer=o||null;
   let on=false;if(offer&&canPush)try{const s=await subscription();on=!!s&&Notification.permission==='granted'&&s.endpoint.slice(-16)===offer.on}catch{}
   const blocked=canPush&&Notification.permission==='denied';
-  $('alertoff').hidden=!on;$('alerts').hidden=!offer||!canPush||on;$('alerton').hidden=blocked;
-  set('alertline',blocked?'Alerts are blocked for this app. On an iPhone, turn them on in Settings, Notifications, Money check.':'Get one alert around 8 AM when a question is waiting, something needs action or a limit is close. No alert on a quiet day, and no amounts on your lock screen.')};
+  $('alertoff').hidden=!on;$('alerts').hidden=!offer||!canPush||on;$('alerton').hidden=$('alerthow').hidden=blocked;
+  set('alertline',blocked?'Alerts are blocked for this app. On an iPhone, turn them on in Settings, Notifications, Money check.':'Want a nudge when something needs you?')};
 $('alerton').onclick=async()=>{const b=$('alerton');
   const asked=Notification.requestPermission();   // first, while the tap still counts
   b.disabled=true;set('alertmsg','Turning on…');
