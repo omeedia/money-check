@@ -8,7 +8,7 @@ test('sign in, read, sign out', () => {
   const s = fake(); s.tabs.Data[0][0] = '{"level":"ok"}';
   const r = signIn(s, ' ONE@example.com ');
   assert.equal(r.ok, true); assert.equal(r.name, 'One');
-  assert.deepEqual(s.call({ action: 'data', token: r.token }), { ok: true, name: 'One', data: { level: 'ok', mine: null, ask: [], askHint: '' } });
+  assert.deepEqual(s.call({ action: 'data', token: r.token }), { ok: true, name: 'One', data: { level: 'ok', mine: null, ask: [], askHint: '', alerts: { key: s.call({ action: 'data', token: r.token }).data.alerts.key, on: '' } } });
   assert.equal(s.call({ action: 'signout', token: r.token }).ok, true);
   assert.equal(s.call({ action: 'data', token: r.token }).error, 'signed_out');
 });
@@ -123,4 +123,75 @@ test('written replies: kept as text, private, limited, and never a formula', () 
   assert.equal(say(b.token, 'own', 'other').ask[0].state, 'talk');
   assert.equal(say(b.token, 'a').ask[0].note, '');
   assert.equal(s.call({ action: 'data', token: a.token }).data.askHint, 'Two can read this.');
+});
+
+// Alerts. A stand-in phone decrypts with Node's own crypto, so the hand-written curve and AES are checked against it.
+const crypto = require('crypto'), b64 = b => Buffer.from(b).toString('base64url');
+const phone = (host = 'web.push.apple.com') => {
+  const e = crypto.createECDH('prime256v1'); e.generateKeys(); const auth = crypto.randomBytes(16);
+  return { push: { endpoint: 'https://' + host + '/' + b64(crypto.randomBytes(40)), p256dh: b64(e.getPublicKey()), auth: b64(auth) },
+    read: m => {
+      const b = Buffer.from(m.payload.map(x => x & 255)), salt = b.subarray(0, 16), as = b.subarray(21, 86), body = b.subarray(86);
+      const h = (k, ...v) => crypto.createHmac('sha256', k).update(Buffer.concat(v.map(x => Buffer.from(x)))).digest();
+      const prk = h(salt, h(h(auth, e.computeSecret(as)), 'WebPush: info\0', e.getPublicKey(), as, [1]));
+      const d = crypto.createDecipheriv('aes-128-gcm', h(prk, 'Content-Encoding: aes128gcm\0\x01').subarray(0, 16), h(prk, 'Content-Encoding: nonce\0\x01').subarray(0, 12));
+      d.setAuthTag(body.subarray(-16)); const t = Buffer.concat([d.update(body.subarray(0, -16)), d.final()]);
+      assert.equal(t.at(-1), 2); return JSON.parse(t.subarray(0, -1));
+    } };
+};
+const ask1 = (s, id, who = 'one@example.com') => s.tabs.Decisions.push([id, who, 1, 'open', JSON.stringify({ q: 'Secret $5 question?', options: [{ key: 'a', label: 'A' }] })]);
+
+test('alerts: encrypted for the phone and signed by the service', () => {
+  const s = fake(); s.tabs.Data[0][0] = '{}'; const { token } = signIn(s);
+  for (let i = 0; i < 6; i++) {
+    const p = phone(), r = s.call({ action: 'alerts', token, push: p.push });
+    assert.deepEqual(r, { ok: true, sent: true });
+    const m = s.pushes.at(-1); assert.equal(p.read(m).title, 'Alerts are on'); assert.equal(m.url, p.push.endpoint);
+    const [, t, k] = m.headers.Authorization.match(/^vapid t=(\S+), k=(\S+)$/), [h, c, sig] = t.split('.');
+    const raw = Buffer.from(k, 'base64url'), key = crypto.createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: b64(raw.subarray(1, 33)), y: b64(raw.subarray(33)) } });
+    assert.ok(crypto.verify('sha256', Buffer.from(h + '.' + c), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url')));
+    assert.equal(JSON.parse(Buffer.from(c, 'base64url')).aud, 'https://web.push.apple.com');
+    const d = s.call({ action: 'data', token }).data.alerts; assert.equal(d.key, k); assert.equal(d.on, p.push.endpoint.slice(-16));
+  }
+  assert.ok(!JSON.stringify(s.tabs).includes(s.props.vapid));
+  assert.deepEqual(s.call({ action: 'alerts', token }), { ok: true });
+  assert.equal(s.call({ action: 'data', token }).data.alerts.on, '');
+});
+test('alerts: AES-GCM matches Node at every length', () => {
+  const s = fake();
+  for (let n = 0; n < 70; n++) {
+    const k = [...crypto.randomBytes(16)], iv = [...crypto.randomBytes(12)], t = [...crypto.randomBytes(n)];
+    const c = crypto.createCipheriv('aes-128-gcm', Buffer.from(k), Buffer.from(iv)), want = Buffer.concat([c.update(Buffer.from(t)), c.final(), c.getAuthTag()]);
+    assert.equal(Buffer.from(s.ctx.gcm_(k, iv, t)).toString('hex'), want.toString('hex'));
+  }
+});
+test('alerts: other addresses, bad keys, people not offered them and signed-out phones are refused', () => {
+  const s = fake(); s.tabs.Data[0][0] = '{}'; const { token } = signIn(s), p = phone().push, two = signIn(s, 'two@example.com').token;
+  for (const bad of [{ endpoint: 'https://evil.example/x' }, { endpoint: 'https://evil.example/.push.apple.com/x' }, { endpoint: 'http://web.push.apple.com/x' }, { endpoint: 'https://web.push.apple.com@evil.example/x' }, { p256dh: b64(Buffer.concat([Buffer.from([4]), crypto.randomBytes(64)])) }, { auth: 'x' }, { endpoint: {} }])
+    assert.equal(s.call({ action: 'alerts', token, push: { ...p, ...bad } }).ok, false);
+  assert.equal(s.call({ action: 'alerts', token: two, push: p }).error, 'bad_request');
+  assert.equal(s.call({ action: 'data', token: two }).data.alerts, null);
+  assert.equal(s.call({ action: 'alerts', token: 'x'.repeat(64), push: p }).error, 'signed_out');
+  assert.equal(s.pushes.length, 0);
+});
+test('alerts: one a day at most, once per item, generic words, right person, quiet otherwise', () => {
+  const s = fake(); s.tabs.Access[2][4] = 'yes'; const a = phone(), b = phone('fcm.googleapis.com'), one = signIn(s).token, two = signIn(s, 'two@example.com').token;
+  s.call({ action: 'alerts', token: one, push: a.push }); s.call({ action: 'alerts', token: two, push: b.push }); s.pushes.length = 0;
+  const run = () => { s.pushes.length = 0; s.ctx.sendAlerts(); return s.pushes; };
+  assert.equal(run().length, 0);
+  ask1(s, 'd1'); ask1(s, 'd2'); s.tabs.Alerts.push(['bill-1', 'one@example.com, two@example.com', 'action'], ['lim-1', 'two@example.com', 'limit'], ['x', 'one@example.com', 'junk']);
+  run(); assert.equal(s.pushes.length, 2);
+  const ma = a.read(s.pushes.find(m => m.url === a.push.endpoint)), mb = b.read(s.pushes.find(m => m.url === b.push.endpoint));
+  assert.deepEqual(ma, { title: 'Something needs action soon', body: 'You have a question waiting.' });
+  assert.deepEqual(mb, { title: 'Something needs action soon', body: 'A spending limit is close.' });
+  assert.equal(run().length, 0);
+  ask1(s, 'd3'); s.net.status = 500; run(); s.net.status = 201; assert.equal(run().length, 1);           // a failure is retried
+  assert.deepEqual(a.read(s.pushes[0]), { title: 'You have a question waiting', body: 'Open Money check to see it.' });
+  ask1(s, 'd4'); s.call({ action: 'answer', token: one, id: 'd4', version: 1, choice: 'a' }); assert.equal(run().length, 0);
+  ask1(s, 'd5'); s.net.status = 410; run(); assert.equal(s.tabs.Devices[1][5], ''); s.net.status = 201; assert.equal(run().length, 0);
+});
+test('alerts: signing out or removing a person stops them', () => {
+  const s = fake(), p = phone(), { token } = signIn(s); s.call({ action: 'alerts', token, push: p.push }); ask1(s, 'd1'); s.pushes.length = 0;
+  const row = s.tabs.Access.splice(1, 1); s.ctx.sendAlerts(); assert.equal(s.pushes.length, 0); s.tabs.Access.splice(1, 0, ...row);
+  s.call({ action: 'signout', token }); s.ctx.sendAlerts(); assert.equal(s.pushes.length, 0);
 });

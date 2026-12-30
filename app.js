@@ -46,7 +46,7 @@ const show=d=>{
   const m=d.mine;$('mine').hidden=!m;set('mhead',m&&m.head);set('mtip',m&&m.tip);set('mnote',m&&m.note);
   $('mlist').replaceChildren(...(m&&m.list||[]).map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.now));if(c.note)li.append(el('small','',c.note));return li}));
   asks(d.ask);set('askhint',d.askHint||'Whoever runs the budget app can read this.');
-  set('win',d.win);
+  set('win',d.win);alerts(d.alerts);
   set('limitsum','Other limits to '+short(day(d.period.end)));
   $('limits').replaceChildren(...d.other.map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.cap===0?(c.left<0?usd(-c.left)+' over':'None planned'):c.left<0?usd(-c.left)+' over':usd(c.left)+' left'));if(c.note)li.append(el('small','',c.note));return li}));
   $('five').replaceChildren(...d.five.map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.now),el('small','',c.note),el('small','','Target: '+c.target));return li}));
@@ -100,6 +100,32 @@ $('again').onclick=()=>{mem.put({});signin()};
 $('out').onclick=async()=>{const {token}=mem.get();$('out').disabled=true;
   try{const r=await call({action:'signout',token});if(!r.ok)throw 0;mem.put({});location.reload()}
   catch{set('who','Couldn’t sign out. Check your connection and try again.')}finally{$('out').disabled=false}};
+// Alerts. The card shows only when the service offers them and this phone can get them.
+let offer=null;
+const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const subscription=async()=>(await navigator.serviceWorker.ready).pushManager.getSubscription();
+const alerts=async o=>{offer=o||null;
+  let on=false;if(offer&&canPush)try{const s=await subscription();on=!!s&&Notification.permission==='granted'&&s.endpoint.slice(-16)===offer.on}catch{}
+  const blocked=canPush&&Notification.permission==='denied';
+  $('alertoff').hidden=!on;$('alerts').hidden=!offer||!canPush||on;$('alerton').hidden=blocked;
+  set('alertline',blocked?'Alerts are blocked for this app. On an iPhone, turn them on in Settings, Notifications, Money check.':'Get one alert around 8 AM when a question is waiting, something needs action or a limit is close. No alert on a quiet day, and no amounts on your lock screen.')};
+$('alerton').onclick=async()=>{const b=$('alerton');
+  const asked=Notification.requestPermission();   // first, while the tap still counts
+  b.disabled=true;set('alertmsg','Turning on…');
+  try{if(await asked!=='granted'){set('alertmsg','');return await alerts(offer)}
+    const reg=await navigator.serviceWorker.ready,old=await reg.pushManager.getSubscription();if(old)await old.unsubscribe();
+    const s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:offer.key}),k=s.toJSON().keys;
+    const r=await call({action:'alerts',token:mem.get().token,push:{endpoint:s.endpoint,p256dh:k.p256dh,auth:k.auth}});
+    if(r.error==='signed_out')return forget();if(!r.ok)throw 0;
+    const m=mem.get();if(m.data){m.data.alerts={...offer,on:s.endpoint.slice(-16)};mem.put(m)}
+    set('alertmsg','');await alerts({...offer,on:s.endpoint.slice(-16)});
+    set('who',r.sent?'Alerts are on. A test alert is on its way.':'Alerts are on, but the test alert couldn’t be sent.');$('who').scrollIntoView({block:'center'})}
+  catch{set('alertmsg','Couldn’t turn on alerts. Check your connection and try again.')}finally{b.disabled=false}};
+$('alertstop').onclick=async()=>{const b=$('alertstop');b.disabled=true;
+  try{const r=await call({action:'alerts',token:mem.get().token});if(r.error==='signed_out')return forget();if(!r.ok)throw 0;
+    try{const s=await subscription();if(s)await s.unsubscribe()}catch{}
+    const m=mem.get();if(m.data&&m.data.alerts){m.data.alerts.on='';mem.put(m)}await alerts({...offer,on:''})}
+  catch{set('who','Couldn’t turn off alerts. Check your connection and try again.')}finally{b.disabled=false}};
 const note=t=>{if($('old').hidden){$('old').hidden=false;set('old',t)}};
 let checked=0,running=false;
 const open=async()=>{

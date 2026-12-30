@@ -31,11 +31,12 @@
 <section class="win ask" id="ask" hidden><h2 id="asklabel"></h2><form id="askform"><p class="do" id="askq"></p><p class="why" id="askwhy"></p><div id="askopts" role="radiogroup" aria-labelledby="askq"></div><label for="asknote">In your own words (optional)</label><textarea id="asknote" rows="3" maxlength="600" aria-describedby="askhint"></textarea><p class="why small" id="askhint"></p><button class="go">Save my answer</button><p class="msg" id="askmsg" role="status"></p><p class="why small" id="askfoot">Your answer is saved to the budget app. It doesn’t move any money.</p></form></section>
 <details id="done" hidden><summary>Your answers</summary><ul id="donelist"></ul></details>
 <section class="win mine" id="mine" hidden><h2>Just for you</h2><p id="mhead"></p><p class="why" id="mtip"></p><ul id="mlist"></ul><p class="why small" id="mnote"></p></section>
+<section class="win ask" id="alerts" hidden><h2>Alerts</h2><p class="why" id="alertline"></p><button class="go" id="alerton">Turn on alerts</button><p class="msg" id="alertmsg" role="status"></p></section>
 <section class="win"><h2>Good news</h2><p id="win"></p></section>
 <details><summary id="limitsum">Other limits</summary><ul id="limits"></ul></details>
 <details><summary>The five numbers</summary><ul id="five"></ul></details>
 </div>
-<div class="foot"><div id="foot"></div><p id="who"></p><button class="plain" id="out">Sign out of this phone</button></div>
+<div class="foot"><div id="foot"></div><p id="alertoff" hidden>Alerts are on for this phone. <button class="plain" id="alertstop">Turn them off</button></p><p id="who"></p><button class="plain" id="out">Sign out of this phone</button></div>
 </main></div>
 <noscript>Money check needs JavaScript.</noscript>
 <script src="config.js"></script><script src="app.js"></script>
