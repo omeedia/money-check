@@ -119,7 +119,8 @@ $('alerton').onclick=async()=>{const b=$('alerton');
     if(r.error==='signed_out')return forget();if(!r.ok)throw 0;
     const m=mem.get();if(m.data){m.data.alerts={...offer,on:s.endpoint.slice(-16)};mem.put(m)}
     set('alertmsg','');await alerts({...offer,on:s.endpoint.slice(-16)});
-    set('who',r.sent?'Alerts are on. A test alert is on its way.':'Alerts are on, but the test alert couldn’t be sent.');$('who').scrollIntoView({block:'center'})}
+    set('who',r.sent?'Alerts are on. A test alert is on its way.':'Alerts are on, but the test alert couldn’t be sent.');$('who').scrollIntoView({block:'center'});
+    const said=$('who').textContent;setTimeout(()=>{if($('who').textContent===said)set('who','Signed in as '+mem.get().name+'.')},r.sent?8000:20000)}
   catch{set('alertmsg','Couldn’t turn on alerts. Check your connection and try again.')}finally{b.disabled=false}};
 $('alertstop').onclick=async()=>{const b=$('alertstop');b.disabled=true;
   try{const r=await call({action:'alerts',token:mem.get().token});if(r.error==='signed_out')return forget();if(!r.ok)throw 0;
