@@ -12,19 +12,23 @@ const theme=()=>{document.querySelector('meta[name=theme-color]').content=getCom
 // Decisions: one at a time. Redrawn only when something changed, so a half-made choice isn't lost.
 let drawn='',editing=null,picked=null;
 const TALK={key:'talk',label:'Let’s talk about it',detail:'Goes on the list for your next money review.'};
+// Ids that start with tx- ask how one charge is filed. They come after decisions.
+const UNSURE={key:'talk',label:'Not sure',detail:'Claude will look into it.'},quick=a=>a.id.startsWith('tx-'),last=a=>quick(a)?UNSURE:TALK;
 const asks=(list=[],force)=>{
+  list=[...list.filter(a=>!quick(a)),...list.filter(quick)];
   const sig=JSON.stringify(list)+editing;if(sig===drawn&&!force)return;drawn=sig;
   if(!list.some(a=>a.id===editing))editing=null;
   const open=list.filter(a=>a.state==='open'),a=list.find(a=>a.id===editing)||open[0],done=list.filter(x=>x.state!=='open'&&x!==a);
   $('ask').hidden=!a;$('done').hidden=!done.length;set('askmsg','');
-  if(a){picked=a;set('asklabel',(a.both?'For you both to decide':'For you to decide')+(a.by?', by '+short(day(a.by)):'')+(open.length>1&&!editing?' (1 of '+open.length+')':''));
+  if(a){picked=a;set('asklabel',(quick(a)?'Quick check on a charge':a.both?'For you both to decide':'For you to decide')+(a.by?', by '+short(day(a.by)):'')+(open.length>1&&!editing?' (1 of '+open.length+')':''));
     set('askq',a.q);set('askwhy',a.why);$('asknote').value=a.note||'';
-    $('askopts').replaceChildren(...[...a.options,TALK].map(o=>{const l=el('label','opt'),i=el('input'),s=el('span');i.type='radio';i.name='choice';i.value=o.key;i.checked=a.mine===o.key;
-      s.append(el('b','',o.label));if(o.key===a.rec)s.append(el('em','','Recommended'));if(o.detail)s.append(el('small','',o.detail));l.append(i,s);return l}))}
+    set('askfoot',quick(a)?'This files the charge in Copilot at the next update. It doesn’t move any money.':'Your answer is saved to the budget app. It doesn’t move any money.');
+    $('askopts').replaceChildren(...[...a.options,last(a)].map(o=>{const l=el('label','opt'),i=el('input'),s=el('span');i.type='radio';i.name='choice';i.value=o.key;i.checked=a.mine===o.key;
+      s.append(el('b','',o.label));if(o.key===a.rec)s.append(el('em','',quick(a)?'Likely':'Recommended'));if(o.detail)s.append(el('small','',o.detail));l.append(i,s);return l}))}
   else{picked=null;$('asknote').value='';$('askopts').replaceChildren();set('askq');set('askwhy');set('asklabel')}
-  $('donelist').replaceChildren(...done.map(x=>{const li=el('li'),o=[...x.options,TALK].find(o=>o.key===x.mine),b=el('button','plain','Change');b.type='button';
+  $('donelist').replaceChildren(...done.map(x=>{const li=el('li'),o=[...x.options,last(x)].find(o=>o.key===x.mine),b=el('button','plain','Change');b.type='button';
     b.setAttribute('aria-label','Change your answer: '+x.q);b.onclick=()=>{editing=x.id;asks(list);$('ask').scrollIntoView({block:'start'})};
-    li.append(el('span','',x.q),el('small','','You chose: '+(o?o.label:'')),...(x.note?[el('small','said',x.note)]:[]),el('small','',x.state==='waiting'?'Waiting for the other answer.':x.state==='talk'?'On the list for your next money review.':x.both?'You both chose this.':'Saved.'),b);return li}))};
+    li.append(el('span','',x.q),el('small','',quick(x)&&x.mine==='talk'&&x.note?'In your own words:':'You chose: '+(o?o.label:'')),...(x.note?[el('small','said',x.note)]:[]),el('small','',x.state==='waiting'?'Waiting for the other answer.':x.state==='talk'?quick(x)?'Claude will look into it.':'On the list for your next money review.':x.both?'You both chose this.':'Saved.'),b);return li}))};
 const show=d=>{
   document.body.dataset.level=d.level;theme();
   const at=new Date(d.asOf),hrs=(Date.now()-at)/36e5;
