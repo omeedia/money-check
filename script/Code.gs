@@ -380,6 +380,9 @@ function seal_(to, plain) {
   return salt.concat([0, 0, 16, 0, 65], ours, gcm_(key, nonce, plain.concat([2])));
 }
 
+// Apps Script's editor refuses BigInt literals like 1n, so the small ones live here: BIG_[1] is 1n.
+const BIG_ = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return BigInt(n); });
+
 // P-256, points as [x, y, z] in Jacobian form while adding.
 const P_ = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
 const N_ = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
@@ -387,33 +390,33 @@ const B_ = BigInt('0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d
 const G_ = [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'),
   BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')];
 
-function mod_(a, m) { const r = a % m; return r < 0n ? r + m : r; }
+function mod_(a, m) { const r = a % m; return r < BIG_[0] ? r + m : r; }
 function inv_(a, m) {
-  let r0 = m, r1 = mod_(a, m), t0 = 0n, t1 = 1n;
-  while (r1 > 0n) { const q = r0 / r1; [r0, r1, t0, t1] = [r1, r0 - q * r1, t1, t0 - q * t1]; }
+  let r0 = m, r1 = mod_(a, m), t0 = BIG_[0], t1 = BIG_[1];
+  while (r1 > BIG_[0]) { const q = r0 / r1; [r0, r1, t0, t1] = [r1, r0 - q * r1, t1, t0 - q * t1]; }
   return mod_(t0, m);
 }
 function twice_(p) {
   const x = p[0], y = p[1], z = p[2];
-  if (!y || !z) return [0n, 1n, 0n];
-  const yy = y * y % P_, s = 4n * x * yy % P_, zz = z * z % P_, m = 3n * mod_(x - zz, P_) * (x + zz) % P_;
-  const nx = mod_(m * m - 2n * s, P_);
-  return [nx, mod_(m * (s - nx) - 8n * yy * yy, P_), 2n * y * z % P_];
+  if (!y || !z) return [BIG_[0], BIG_[1], BIG_[0]];
+  const yy = y * y % P_, s = BIG_[4] * x * yy % P_, zz = z * z % P_, m = BIG_[3] * mod_(x - zz, P_) * (x + zz) % P_;
+  const nx = mod_(m * m - BIG_[2] * s, P_);
+  return [nx, mod_(m * (s - nx) - BIG_[8] * yy * yy, P_), BIG_[2] * y * z % P_];
 }
 function plus_(p, q) {
   if (!p[2]) return q;
   if (!q[2]) return p;
   const z1 = p[2] * p[2] % P_, z2 = q[2] * q[2] % P_, u1 = p[0] * z2 % P_, u2 = q[0] * z1 % P_;
   const s1 = p[1] * q[2] * z2 % P_, s2 = q[1] * p[2] * z1 % P_;
-  if (u1 === u2) return s1 === s2 ? twice_(p) : [0n, 1n, 0n];
+  if (u1 === u2) return s1 === s2 ? twice_(p) : [BIG_[0], BIG_[1], BIG_[0]];
   const h = mod_(u2 - u1, P_), r = mod_(s2 - s1, P_), hh = h * h % P_, hhh = h * hh % P_, v = u1 * hh % P_;
-  const x = mod_(r * r - hhh - 2n * v, P_);
+  const x = mod_(r * r - hhh - BIG_[2] * v, P_);
   return [x, mod_(r * (v - x) - s1 * hhh, P_), h * p[2] * q[2] % P_];
 }
 /** k times a point, as plain [x, y]. */
 function times_(k, point) {
-  let out = [0n, 1n, 0n], add = [point[0], point[1], 1n];
-  for (; k > 0n; k >>= 1n) { if (k & 1n) out = plus_(out, add); add = twice_(add); }
+  let out = [BIG_[0], BIG_[1], BIG_[0]], add = [point[0], point[1], BIG_[1]];
+  for (; k > BIG_[0]; k >>= BIG_[1]) { if (k & BIG_[1]) out = plus_(out, add); add = twice_(add); }
   const i = inv_(out[2], P_), ii = i * i % P_;
   return [out[0] * ii % P_, out[1] * ii * i % P_];
 }
@@ -421,14 +424,14 @@ function times_(k, point) {
 function point_(bytes) {
   if (bytes.length !== 65 || bytes[0] !== 4) return null;
   const x = num_(bytes.slice(1, 33)), y = num_(bytes.slice(33));
-  return x < P_ && y < P_ && mod_(y * y - x * x * x + 3n * x - B_, P_) === 0n ? [x, y] : null;
+  return x < P_ && y < P_ && mod_(y * y - x * x * x + BIG_[3] * x - B_, P_) === BIG_[0] ? [x, y] : null;
 }
 function raw_(p) { return [4].concat(big_(p[0]), big_(p[1])); }
 /** A secret number from random UUIDs (366 random bits, hashed to 256). */
 function scalar_() {
   for (;;) {
     const n = BigInt('0x' + hash_(random_() + random_() + random_()).slice(2));
-    if (n > 0n && n < N_) return n;
+    if (n > BIG_[0] && n < N_) return n;
   }
 }
 function sign_(priv, bytes) {
@@ -447,11 +450,11 @@ function gcm_(key, nonce, plain) {
     const pad = block(2 + i / 16);
     plain.slice(i, i + 16).forEach(function (b, j) { out.push(b ^ pad[j]); });
   }
-  let y = 0n;
+  let y = BIG_[0];
   const mix = function (x) {
-    let v = h, z = 0n;
+    let v = h, z = BIG_[0];
     x ^= y;
-    for (let i = 127n; i >= 0n; i--) { if (x >> i & 1n) z ^= v; v = v & 1n ? v >> 1n ^ (225n << 120n) : v >> 1n; }
+    for (let i = BigInt(127); i >= BIG_[0]; i--) { if (x >> i & BIG_[1]) z ^= v; v = v & BIG_[1] ? v >> BIG_[1] ^ (BigInt(225) << BigInt(120)) : v >> BIG_[1]; }
     y = z;
   };
   for (let i = 0; i < out.length; i += 16) mix(num_(out.slice(i, i + 16).concat(new Array(16).fill(0)).slice(0, 16)));
