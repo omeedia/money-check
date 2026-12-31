@@ -17,6 +17,9 @@ The app can ask open questions, one at a time, each with a few choices and "Let'
 - An answer is only recorded, in the `Answers` tab. The service never acts on it.
 - Decision text stays in the Sheet, never in this repository.
 
+## Notes
+Anyone signed in can send a short note, such as news about money on its way. It's stored as plain text in the `Notes` tab (20 a day per person, 600 characters), and the writer sees when it was received and read. Nobody else's phone gets it. `Note hint` in `Access` says who can read it. The service never acts on a note.
+
 ## Alerts
 Notifications use standard Web Push, on iPhones with iOS 16.4 or later once the app is on the Home Screen.
 - A person is offered them only when `Access` has `yes` under `Alerts`. They turn them on per phone, and that sends one test alert.
@@ -32,7 +35,7 @@ Notifications use standard Web Push, on iPhones with iOS 16.4 or later once the 
 - **Sign out a lost phone:** delete its row in the `Devices` tab. **Remove a person:** delete their row in `Access`. Both take effect the next time that phone connects. Until then it can still show the last summary it saved.
 
 ## Setup
-1. Make a Google Sheet with tabs `Data`, `Personal` (Email, Summary), `Decisions` (ID, For, Version, Status, Decision), `Answers` (ID, Email, Version, Choice, When, Note), `Access` (Email, Name, Send codes to, Box hint, Alerts), `Devices` (Key, Email, Added, Last used, Expires, Alerts) and `Alerts` (ID, For, Kind).
+1. Make a Google Sheet with tabs `Data`, `Personal` (Email, Summary), `Decisions` (ID, For, Version, Status, Decision), `Answers` (ID, Email, Version, Choice, When, Note), `Access` (Email, Name, Send codes to, Box hint, Alerts, Note hint), `Notes` (ID, Email, When, Note, Status), `Devices` (Key, Email, Added, Last used, Expires, Alerts) and `Alerts` (ID, For, Kind).
 2. In the Sheet: **Extensions > Apps Script**. Paste `script/Code.gs`. In **Project Settings**, turn on "Show appsscript.json", then paste `script/appsscript.json`.
 3. **Deploy > New deployment > Web app**. Execute as: *Me*. Who has access: *Anyone* (the code sign-in is what protects the data). Approve the three permissions.
 4. In the script editor: **Triggers > Add trigger**, `sendAlerts`, head deployment, time-driven, day timer, 8am to 9am.

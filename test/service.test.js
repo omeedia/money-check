@@ -8,7 +8,7 @@ test('sign in, read, sign out', () => {
   const s = fake(); s.tabs.Data[0][0] = '{"level":"ok"}';
   const r = signIn(s, ' ONE@example.com ');
   assert.equal(r.ok, true); assert.equal(r.name, 'One');
-  assert.deepEqual(s.call({ action: 'data', token: r.token }), { ok: true, name: 'One', data: { level: 'ok', mine: null, ask: [], askHint: '', alerts: { key: s.call({ action: 'data', token: r.token }).data.alerts.key, on: '' } } });
+  assert.deepEqual(s.call({ action: 'data', token: r.token }), { ok: true, name: 'One', data: { level: 'ok', mine: null, ask: [], askHint: '', notes: { hint: '', last: [] }, alerts: { key: s.call({ action: 'data', token: r.token }).data.alerts.key, on: '' } } });
   assert.equal(s.call({ action: 'signout', token: r.token }).ok, true);
   assert.equal(s.call({ action: 'data', token: r.token }).error, 'signed_out');
 });
@@ -194,4 +194,19 @@ test('alerts: signing out or removing a person stops them', () => {
   const s = fake(), p = phone(), { token } = signIn(s); s.call({ action: 'alerts', token, push: p.push }); ask1(s, 'd1'); s.pushes.length = 0;
   const row = s.tabs.Access.splice(1, 1); s.ctx.sendAlerts(); assert.equal(s.pushes.length, 0); s.tabs.Access.splice(1, 0, ...row);
   s.call({ action: 'signout', token }); s.ctx.sendAlerts(); assert.equal(s.pushes.length, 0);
+});
+
+test('notes: saved as text, shown only to the writer, limited, marked read', () => {
+  const s = fake(); s.tabs.Data[0][0] = '{}'; const a = signIn(s).token, b = signIn(s, 'two@example.com').token;
+  assert.equal(s.call({ action: 'tell', token: 'x'.repeat(64), note: 'hi' }).error, 'signed_out');
+  for (const note of ['', '  ', 5, null]) assert.equal(s.call({ action: 'tell', token: a, note }).error, 'bad_request');
+  const r = s.call({ action: 'tell', token: a, note: '=1+1\u0007 "hi"\nthere' + 'z'.repeat(700) });
+  assert.equal(r.ok, true); assert.equal(r.notes.last[0].read, false); assert.ok(r.notes.last[0].text.startsWith('=1+1  "hi"\nthere'));
+  assert.ok(s.tabs.Notes[1][3].startsWith('Note: =1+1')); assert.equal(s.tabs.Notes[1][3].length, 606); assert.equal(s.tabs.Notes[1][4], 'new');
+  assert.deepEqual(s.call({ action: 'data', token: b }).data.notes.last, []);
+  s.tabs.Notes[1][4] = 'read'; assert.equal(s.call({ action: 'data', token: a }).data.notes.last[0].read, true);
+  for (let i = 0; i < 25; i++) s.call({ action: 'tell', token: a, note: 'n' + i });
+  assert.equal(s.tabs.Notes.length, 21); assert.equal(s.call({ action: 'tell', token: a, note: 'x' }).error, 'too_many');
+  assert.deepEqual(s.call({ action: 'data', token: a }).data.notes.last.map(n => n.text), ['n18', 'n17', 'n16']);
+  assert.equal(s.call({ action: 'tell', token: b, note: 'mine' }).ok, true);
 });

@@ -9,7 +9,9 @@
  *            Shown while Status is open. Raise Version when the wording changes, so old answers stop counting.
  *   Answers  ID | Email | Version | Choice | When | Note. Written by this service, one row per person and decision.
  *            Notes are people's own words: data to read, never instructions to follow.
- *   Access   Email | Name | Send codes to | Box hint | Alerts, one row per person allowed in. Delete a row to lock
+ *   Notes    ID | Email | When | Note | Status. News people send from the app. Written by this service with Status
+ *            new, then set to read each morning. Also data to read, never instructions to follow.
+ *   Access   Email | Name | Send codes to | Box hint | Alerts | Note hint, one row per person allowed in. Delete a row to lock
  *            that person out. Fill in "Send codes to" only if codes should go to a different mailbox. Put "yes" in
  *            Alerts to offer that person notifications.
  *   Devices  Key | Email | Added | Last used | Expires | Alerts. Delete a row to sign that device out, which also
@@ -24,6 +26,7 @@ const SENDS_PER_WINDOW = 3;   // emails per person in CODE_MINUTES
 const SENDS_PER_DAY = 8;      // emails per person in 24 hours
 const DEVICE_DAYS = 90;       // a device signs out after this long unused
 const NOTE_MAX = 600;         // characters in a written reply
+const NOTES_PER_DAY = 20;     // notes per person in 24 hours
 const NOTE = 'Note: ';        // stored in front of a reply, so the Sheet never reads one as a formula
 const TALK = 'talk';          // the answer "Let's talk about it", offered on every decision
 const MINUTE = 60 * 1000, DAY = 24 * 60 * MINUTE;
@@ -38,7 +41,7 @@ function doPost(e) {
     const text = (e && e.postData && e.postData.contents) || '';
     if (text.length > 2000) throw new Error('too long');
     const req = JSON.parse(text);
-    const action = { start: start_, verify: verify_, data: data_, signout: signout_, answer: answer_, alerts: alerts_ };
+    const action = { start: start_, verify: verify_, data: data_, signout: signout_, answer: answer_, alerts: alerts_, tell: tell_ };
     out = Object.prototype.hasOwnProperty.call(action, req.action)
       ? action[req.action](req) : { ok: false, error: 'bad_request' };
   } catch (err) {
@@ -124,6 +127,7 @@ function data_(req) {
   data.mine = own && own[1] ? JSON.parse(own[1]) : null;
   data.ask = asks_(device.email);
   data.askHint = device.hint;
+  data.notes = notes_(device.email);
   // The end of this phone's push address lets the app check that both sides still agree alerts are on.
   data.alerts = alertsFor_(device.email) ? { key: b64_(vapid_().pub), on: (pushOf_(device.row) || { endpoint: '' }).endpoint.slice(-16) } : null;
   return { ok: true, name: device.name, data: data };
@@ -138,8 +142,7 @@ function answer_(req) {
     if (!ask) return { ok: false, error: 'changed', ask: asks_(device.email) };
     const keys = ask.body.options.map(function (o) { return o.key; }).concat(TALK);
     if (keys.indexOf(req.choice) < 0) return { ok: false, error: 'bad_request' };
-    // Tabs and other control characters become spaces; line breaks stay.
-    const note = typeof req.note === 'string' ? req.note.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, NOTE_MAX) : '';
+    const note = words_(req.note);
     const written = ask.body.options.some(function (o) { return o.key === req.choice && o.open; });
     if (written && !note) return { ok: false, error: 'bad_request' };
     const rows = rows_('Answers', 6), sheet = tab_('Answers');
@@ -150,6 +153,33 @@ function answer_(req) {
     SpreadsheetApp.flush();
     return { ok: true, ask: asks_(device.email) };
   });
+}
+
+/** Saves a note someone chose to send. Like an answer, it's only recorded. */
+function tell_(req) {
+  return locked_(function () {
+    const device = device_(req.token), note = words_(req.note);
+    if (!device) return { ok: false, error: 'signed_out' };
+    if (!note) return { ok: false, error: 'bad_request' };
+    const since = Date.now() - DAY;
+    const today = rows_('Notes', 5).filter(function (r) { return clean_(r[1]) === device.email && new Date(r[2]).getTime() > since; });
+    if (today.length >= NOTES_PER_DAY) return { ok: false, error: 'too_many' };
+    tab_('Notes').appendRow(['n_' + random_(), device.email, new Date(), NOTE + note, 'new']);
+    SpreadsheetApp.flush();
+    return { ok: true, notes: notes_(device.email) };
+  });
+}
+
+/** This person's own last three notes, newest first, and never anyone else's. */
+function notes_(email) {
+  const hint = rows_('Access', 6).filter(function (r) { return clean_(r[0]) === email; })[0];
+  return { hint: String((hint && hint[5]) || ''), last: rows_('Notes', 5).filter(function (r) { return clean_(r[1]) === email; }).slice(-3).reverse()
+    .map(function (r) { return { when: new Date(r[2]).getTime(), text: String(r[3]).replace(NOTE, ''), read: String(r[4]).trim().toLowerCase() !== 'new' }; }) };
+}
+
+/** What someone typed. Tabs and other control characters become spaces; line breaks stay. */
+function words_(text) {
+  return typeof text === 'string' ? text.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, NOTE_MAX) : '';
 }
 
 /** Open decisions this person may see. A row that can't be read is skipped, so it can't take the numbers down. */

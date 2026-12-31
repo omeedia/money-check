@@ -43,10 +43,10 @@ const show=d=>{
   const t=d.todo;set('dolabel',t.by?'One thing today, needed by '+short(day(t.by)):'One thing today');
   set('do',(t.who?t.who+': ':'')+t.what);set('why',t.why);
   $('tel').hidden=!t.phone;if(t.phone){$('tel').href='tel:'+t.phone.replace(/[^\d+]/g,'');set('tel','Call '+t.phone)}
-  const m=d.mine;$('mine').hidden=!m;set('mhead',m&&m.head);set('mtip',m&&m.tip);set('mnote',m&&m.note);
+  const m=d.mine;$('mine').hidden=!m;const n2=m&&m.notice;$('mnotice').hidden=!n2;set('mntitle',n2&&n2.title);set('mntext',n2&&n2.text);set('mhead',m&&m.head);set('mtip',m&&m.tip);set('mnote',m&&m.note);
   $('mlist').replaceChildren(...(m&&m.list||[]).map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.now));if(c.note)li.append(el('small','',c.note));return li}));
   asks(d.ask);set('askhint',d.askHint||'Whoever runs the budget app can read this.');
-  set('win',d.win);alerts(d.alerts);
+  set('win',d.win);alerts(d.alerts);notes(d.notes);
   set('limitsum','Other limits to '+short(day(d.period.end)));
   $('limits').replaceChildren(...d.other.map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.cap===0?(c.left<0?usd(-c.left)+' over':'None planned'):c.left<0?usd(-c.left)+' over':usd(c.left)+' left'));if(c.note)li.append(el('small','',c.note));return li}));
   $('five').replaceChildren(...d.five.map(c=>{const li=el('li');li.append(el('span','',c.name),el('b','',c.now),el('small','',c.note),el('small','','Target: '+c.target));return li}));
@@ -84,7 +84,7 @@ $('fcode').onsubmit=async e=>{e.preventDefault();const f=e.target,p=mem.get().pe
     else if(r.error==='code'){$('code').select();set('smsg','That code didn’t work. Check it, or get a new one.')}
     else throw 0}
   catch{set('smsg',NET)}finally{busy(f,false)}};
-const forget=()=>{mem.put({});asks([]);for(const i of['envs','limits','five','foot','mlist'])$(i).replaceChildren();for(const i of['head','line','do','why','win','asof','who','mhead','mtip','mnote'])set(i,'');$('rest').hidden=true;signin('This phone was signed out. Sign in again to see the numbers.')};
+const forget=()=>{mem.put({});asks([]);notes(null);$('tellnote').value='';set('tellmsg','');for(const i of['envs','limits','five','foot','mlist'])$(i).replaceChildren();for(const i of['head','line','do','why','win','asof','who','mhead','mtip','mnote','mntitle','mntext'])set(i,'');$('rest').hidden=true;signin('This phone was signed out. Sign in again to see the numbers.')};
 $('askform').onsubmit=async e=>{e.preventDefault();const f=e.target,a=picked,c=f.querySelector('input:checked');
   const note=$('asknote').value.trim(),pick=c?c.value:note?'talk':'';   // words alone are an answer too
   if(!a||!pick)return set('askmsg','Pick one, or write your answer.');
@@ -100,6 +100,19 @@ $('again').onclick=()=>{mem.put({});signin()};
 $('out').onclick=async()=>{const {token}=mem.get();$('out').disabled=true;
   try{const r=await call({action:'signout',token});if(!r.ok)throw 0;mem.put({});location.reload()}
   catch{set('who','Couldn’t sign out. Check your connection and try again.')}finally{$('out').disabled=false}};
+// Notes: news someone wants to pass on. Shown only when the service can take them.
+const notes=n=>{$('tell').hidden=!n;if(!n)return $('telllist').replaceChildren();
+  set('tellhint',n.hint||'Whoever runs the budget app can read this.');
+  $('telllist').replaceChildren(...n.last.map(x=>{const li=el('li');li.append(el('small','said',x.text),el('small','',(x.read?'Read. Sent ':'Received ')+new Date(x.when).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+(x.read?'.':'. Waiting for the next morning update.')));return li}))};
+$('tellform').onsubmit=async e=>{e.preventDefault();const f=e.target,note=$('tellnote').value.trim();
+  if(!note)return set('tellmsg','Write a few words first.');
+  busy(f,true);set('tellmsg','Sending…');
+  try{const r=await call({action:'tell',token:mem.get().token,note});
+    if(r.ok){const m=mem.get();if(m.data){m.data.notes=r.notes;mem.put(m)}$('tellnote').value='';notes(r.notes);set('tellmsg','Got it. Your note was received.')}
+    else if(r.error==='signed_out')forget();
+    else if(r.error==='too_many')set('tellmsg','That’s a lot of notes for one day. Try again tomorrow.');
+    else throw 0}
+  catch{set('tellmsg','Not sent. '+NET)}finally{busy(f,false)}};
 // Alerts. The card shows only when the service offers them and this phone can get them.
 let offer=null;
 const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
