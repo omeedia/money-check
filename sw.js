@@ -1,5 +1,5 @@
 // Keeps the app itself available offline. Never touches or stores anything from the data service.
-const V = 'money-check-1.5.4';
+const V = 'money-check-1.6.0';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'config.js', 'manifest.webmanifest', 'figtree.woff2', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 // Only this app's old caches: other apps can share this web address.
